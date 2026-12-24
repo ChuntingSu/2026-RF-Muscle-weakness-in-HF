@@ -1,4 +1,5 @@
 import os
+from pathlib import Path
 import joblib
 import numpy as np
 import pandas as pd
@@ -8,9 +9,10 @@ import streamlit as st
 
 st.set_page_config(page_title="心力叫瘁 (Muscle Call in Heart failure) 風險預測系統", layout="wide")
 
-DEFAULT_BUNDLE_PATH = (
-    r"C:\Users\sandr\OneDrive\Desktop\python\20261222\rf_top8_bundle.joblib"
-)
+BASE_DIR = Path(__file__).resolve().parent
+REPO_BUNDLE_PATH = BASE_DIR / "rf_top8_bundle.joblib"
+LOCAL_BUNDLE_PATH = Path(r"C:\Users\sandr\rf_top8_bundle.joblib")
+DEFAULT_BUNDLE_PATH = str(REPO_BUNDLE_PATH if REPO_BUNDLE_PATH.exists() else LOCAL_BUNDLE_PATH)
 
 # 前 7 個連續變項：中文 / 英文縮寫 / 英文全文 / 單位 / 預設值 / 範圍 / 步長
 VAR_META = {
@@ -26,6 +28,7 @@ VAR_META = {
 # 第 8 個類別變項：中文 / 英文縮寫 / 英文全文
 CAT_META = {
     "NYHA-FC": ("紐約心臟學會功能分級", "NYHA-FC", "New York Heart Association Functional Class"),
+    "NYHA": ("紐約心臟學會功能分級", "NYHA-FC", "New York Heart Association Functional Class"),
 }
 
 NYHA_NOTE = (
@@ -41,7 +44,7 @@ def fmt_var(col: str) -> str:
     if col in VAR_META:
         zh, abbr, en, unit, *_ = VAR_META[col]
         return f"{zh}（{abbr} / {en}）[{unit}]"
-    zh, abbr, en = CAT_META[col]
+    zh, abbr, en = CAT_META.get(col, (col, col, col))
     return f"{zh}（{abbr} / {en}）"
 
 
@@ -63,7 +66,7 @@ st.caption(
 
 bundle_path = st.sidebar.text_input("Top-8 模型封存檔路徑 (.joblib)", value=DEFAULT_BUNDLE_PATH)
 if not os.path.exists(bundle_path):
-    st.error("找不到 rf_top8_bundle.joblib，請先執行第一部分訓練封存腳本。")
+    st.error("找不到 rf_top8_bundle.joblib，請先執行第一部分訓練封存腳本，或確認檔案已上傳至專案根目錄。")
     st.stop()
 
 bundle = load_bundle(bundle_path)
@@ -75,7 +78,7 @@ thr_rule_in = float(bundle.get("thr_rule_in", 0.62))
 
 cont_cols = bundle["continuous_cols"]
 cat_cols = bundle["categorical_cols"]
-cat_options = bundle.get("cat_options", {"NYHA": ["1", "2", "3", "4"]})
+cat_options = bundle.get("cat_options", {"NYHA-FC": ["1", "2", "3", "4"], "NYHA": ["1", "2", "3", "4"]})
 raw_feat_names = bundle.get("raw_feat_names", [])
 
 # ==========================================
@@ -113,7 +116,7 @@ with col_left:
 with col_right:
     st.markdown("**類別變項（1 項，可勾選缺漏以交由訓練集眾數填補）**")
     for c in cat_cols:
-        opts = cat_options.get(c, ["1", "2", "3", "4"])
+        opts = cat_options.get(c) or cat_options.get("NYHA-FC") or cat_options.get("NYHA") or ["1", "2", "3", "4"]
         c_sel, c_miss = st.columns([3, 1])
         with c_miss:
             is_missing = st.checkbox("缺漏", key=f"miss_{c}", value=False)
@@ -190,6 +193,11 @@ for raw_name, val in zip(raw_feat_names, sv_pos):
         if clean == c or clean.startswith(c + "_"):
             matched = c
             break
+    if matched is None and (clean == "NYHA-FC" or clean.startswith("NYHA-FC_") or clean == "NYHA" or clean.startswith("NYHA_")):
+        for c in cat_cols:
+            if "NYHA" in c:
+                matched = c
+                break
     if matched is not None:
         agg_contrib[matched] += float(val)
 
@@ -212,7 +220,7 @@ colors = ["#E45756" if v >= 0 else "#4C78A8" for v in shap_df_plot["SHAP_貢獻�
 ax.barh(shap_df_plot["變項"], shap_df_plot["SHAP_貢獻度"], color=colors)
 ax.axvline(0, color="#333333", linewidth=1)
 ax.set_xlabel("SHAP Value (Contribution to Muscle Weakness Prediction)")
-ax.set_title("Top-8 Individual SHAP Contributions (NYHA One-Hot Aggregated)")
+ax.set_title("Top-8 Individual SHAP Contributions (NYHA-FC One-Hot Aggregated)")
 plt.tight_layout()
 st.pyplot(fig)
 plt.close(fig)
