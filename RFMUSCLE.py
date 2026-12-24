@@ -6,7 +6,7 @@ import matplotlib.pyplot as plt
 import shap
 import streamlit as st
 
-st.set_page_config(page_title="心力叫瘁風險預測系統", layout="wide")
+st.set_page_config(page_title="心力叫瘁 (Muscle Call in Heart Failure) 風險預測系統", layout="wide")
 
 DEFAULT_BUNDLE_PATH = (
     r"C:\Users\sandr\OneDrive\Desktop\python\20261222\rf_top8_bundle.joblib"
